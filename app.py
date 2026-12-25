@@ -43,11 +43,11 @@ if st.button("✨ Auto-Generate Full Episode Reel (MP4)"):
                 for idx, prompt in enumerate(scene_prompts):
                     encoded_prompt = urllib.parse.quote(prompt, safe='')
                     img_url = f"https://pollinations.ai{encoded_prompt}?width=720&height=1280&seed={105+idx}&nologo=true"
-                    img_data = requests.get(img_url, timeout=60).content
+                    resp = requests.get(img_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=60)
                     
                     raw_path = os.path.join(temp_dir, f"raw_{idx}.jpg")
                     with open(raw_path, "wb") as f:
-                        f.write(img_data)
+                        f.write(resp.content)
 
                     pil_img = Image.open(raw_path).convert("RGB").resize((720, 1280))
                     clean_path = os.path.join(temp_dir, f"scene_{idx}.png")
