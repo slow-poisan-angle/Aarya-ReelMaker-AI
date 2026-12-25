@@ -40,9 +40,10 @@ if st.button("✨ Auto-Generate Full Episode Reel (MP4)"):
                 per_scene_duration = audio_clip.duration / len(scene_prompts)
 
                 clips = []
+                base_domain = "https://pollinations.ai" + "/prompt/"
                 for idx, prompt in enumerate(scene_prompts):
-                    encoded_prompt = urllib.parse.quote(prompt, safe='')
-                    img_url = f"https://pollinations.ai{encoded_prompt}?width=720&height=1280&seed={105+idx}&nologo=true"
+                    encoded_prompt = urllib.parse.quote(prompt)
+                    img_url = f"{base_domain}{encoded_prompt}?width=720&height=1280&seed={105+idx}&nologo=true"
                     resp = requests.get(img_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=60)
                     
                     raw_path = os.path.join(temp_dir, f"raw_{idx}.jpg")
