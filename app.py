@@ -1,76 +1,97 @@
 import streamlit as st
 from gtts import gTTS
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 if not hasattr(Image, 'ANTIALIAS'):
     Image.ANTIALIAS = Image.Resampling.LANCZOS
 from moviepy.editor import ImageClip, AudioFileClip, concatenate_videoclips
 import requests
-import urllib.parse
 import tempfile
 import os
-import io
 
-st.set_page_config(page_title="Aarya ReelMaker AI 2.0", page_icon="🎬", layout="centered")
+st.set_page_config(page_title="Aarya ReelMaker Pro", page_icon="🎬", layout="centered")
 
-st.title("🎬 Aarya ReelMaker AI 2.0: Auto Story-to-Reel Studio")
-st.markdown("படங்களைப் பதிவேற்றத் தேவையில்லை! உங்கள் **தமிழ் கதையை** மட்டும் டைப் செய்யுங்கள் — AI தானாகவே 4 வெவ்வேறு காட்சிகள் மற்றும் தமிழ் குரலுடன் முழு **Instagram Reel** வீடியோவாக உருவாக்கித் தரும்!")
+st.title("🎬 Aarya ReelMaker Pro (Zero-Edit Reels Studio)")
+st.markdown("CapCut தேவையில்லை! படங்களையும் தமிழ் கதையையும் போடுங்கள் — **மஞ்சள் தமிழ் எழுத்துக்கள் (Subtitles)** மற்றும் தமிழ் குரலுடன் நேரடியாக Instagram Reel உருவாக்கித் தரும்!")
 
-default_story = """அன்று இரவு ஆரியா தனது பழைய டைரியைத் திறந்தாள். மூன்று வருடங்களுக்கு முன்பு அவள் எழுதிய அந்த ஒரு வரியைப் பார்த்தாள் — "ஒருநாள் என் வாழ்க்கையே எனக்கான பதிலாக இருக்கும்!" அதன் கீழே இன்று ஒரு புதிய வரியை எழுதினாள் — "நான் திரும்பி வந்துவிட்டேன்... ஆனால் யாரிடமும் என்னை நிரூபிக்க அல்ல, எனக்காக வாழ!" அவள் டைரியை மூடினாள். அப்போது அவளுடைய போனுக்கு ஒரு புதிய மெசேஜ் வந்தது... Unknown Number: "ஆரியா... உன்னுடைய கதை இன்னும் முடியவில்லை!" அவள் அந்த மெசேஜைப் பார்த்துச் சிரித்தாள்... இது முடிவா? இல்லை, ஆரம்பமா? Episode 2-ல பாருங்க!"""
+uploaded_images = st.file_uploader("📸 4 காட்சிப் படங்களை வரிசையாகத் தேர்ந்தெடுக்கவும்:", type=["png", "jpg", "jpeg"], accept_multiple_files=True)
 
-tamil_story = st.text_area("📝 உங்கள் எபிசோட் தமிழ் கதையை இங்கே எழுதவும்:", value=default_story, height=160)
+default_script = """மூன்று வருடங்களுக்கு முன்பு நான் ஒரு இளவரசி போல வாழ்ந்தேன்.
+அப்பா, அம்மா, இரண்டு தம்பிகள் என எங்களது அழகான உலகம்.
+ஆனால் எதிர்பாராத ஒரு தொழில் நஷ்டம், ஒரே இரவில் எங்க மொத்த வாழ்க்கையையுமே புரட்டிப் போட்டது.
+பிரிந்த எங்க குடும்பத்தை நான் மறுபடியும் ஒண்ணா சேர்ப்பேனா? Episode 4-ல பாருங்க!"""
 
-scene_prompts = [
-    "3D Pixar style Korean girl black hoodie reading diary night lamp",
-    "3D Pixar style Korean girl black blazer writing diary determined face",
-    "3D Pixar style Korean girl black top shocked looking at glowing phone",
-    "3D Pixar style Korean girl black leather jacket night street smiling back"
-]
+tamil_story = st.text_area("📝 தமிழ் கதையை வரி வரியாக இங்கே ஒட்டவும்:", value=default_script, height=160)
 
-fallback_colors = [(25, 25, 45), (45, 20, 40), (15, 35, 55), (35, 25, 20)]
-scene_labels = ["SCENE 1: THE OLD DIARY", "SCENE 2: A NEW PROMISE", "SCENE 3: UNKNOWN MESSAGE", "SCENE 4: THE BEGINNING..."]
+def get_tamil_font(temp_dir):
+    font_path = os.path.join(temp_dir, "NotoSansTamil-Bold.ttf")
+    if not os.path.exists(font_path):
+        url = "https://github.com"
+        r = requests.get(url, timeout=20)
+        with open(font_path, "wb") as f:
+            f.write(r.content)
+    return ImageFont.truetype(font_path, 42)
 
-if st.button("✨ Auto-Generate Full Episode Reel (MP4)"):
-    if not tamil_story.strip():
-        st.warning("தயவுசெய்து தமிழ் கதையை உள்ளிடவும்!")
+def draw_subtitle_on_image(img, text, font):
+    draw = ImageDraw.Draw(img)
+    words = text.split()
+    lines, current = [], []
+    for w in words:
+        if len(" ".join(current + [w])) <= 22:
+            current.append(w)
+        else:
+            lines.append(" ".join(current))
+            current = [w]
+    if current:
+        lines.append(" ".join(current))
+    
+    y_text = 750
+    for line in lines:
+        bbox = draw.textbbox((0, 0), line, font=font)
+        text_w = bbox[2] - bbox[0]
+        x_text = (720 - text_w) // 2
+        draw.text((x_text + 3, y_text + 3), line, font=font, fill=(0, 0, 0))
+        draw.text((x_text, y_text), line, font=font, fill=(255, 220, 0))
+        y_text += 55
+    return img
+
+if st.button("🎬 Generate Ready-to-Post Reel (MP4)"):
+    lines = [l.strip() for l in tamil_story.strip().split("\n") if l.strip()]
+    if not uploaded_images or not lines:
+        st.warning("தயவுசெய்து படங்களையும் தமிழ் கதையையும் உள்ளிடவும்!")
     else:
-        with st.spinner("தமிழ் குரல் மற்றும் எபிசோட் ரீல்ஸ் வீடியோ உருவாகிறது... 25 வினாடிகள் காத்திருக்கவும்..."):
+        with st.spinner("மஞ்சள் தமிழ் எழுத்துக்கள் & குரலுடன் வீடியோ உருவாகிறது... 25 வினாடிகள் காத்திருக்கவும்..."):
             try:
                 temp_dir = tempfile.mkdtemp()
-                
-                audio_path = os.path.join(temp_dir, "narration.mp3")
-                tts = gTTS(text=tamil_story, lang='ta', slow=False)
-                tts.save(audio_path)
-                audio_clip = AudioFileClip(audio_path)
-                per_scene_duration = audio_clip.duration / len(scene_prompts)
-
+                font = get_tamil_font(temp_dir)
                 clips = []
-                base_url = "https://image." + "pollinations.ai" + "/prompt/"
-                for idx, prompt in enumerate(scene_prompts):
-                    clean_path = os.path.join(temp_dir, f"scene_{idx}.png")
-                    try:
-                        encoded = urllib.parse.quote(prompt)
-                        resp = requests.get(f"{base_url}{encoded}?width=720&height=1280&seed={200+idx}&nologo=true", timeout=25)
-                        pil_img = Image.open(io.BytesIO(resp.content)).convert("RGB").resize((720, 1280))
-                    except Exception:
-                        pil_img = Image.new("RGB", (720, 1280), fallback_colors[idx])
-                        draw = ImageDraw.Draw(pil_img)
-                        draw.text((160, 620), scene_labels[idx], fill=(255, 215, 130))
-                    
-                    pil_img.save(clean_path)
 
-                    clip = (ImageClip(clean_path)
-                            .set_duration(per_scene_duration)
-                            .resize(lambda t: 1 + 0.05 * (t / per_scene_duration)))
-                    clips.append(clip)
+                for idx, line in enumerate(lines):
+                    audio_path = os.path.join(temp_dir, f"voice_{idx}.mp3")
+                    tts = gTTS(text=line, lang='ta', slow=False)
+                    tts.save(audio_path)
+                    a_clip = AudioFileClip(audio_path)
 
-                final_video = concatenate_videoclips(clips, method="compose").set_audio(audio_clip)
-                output_path = os.path.join(temp_dir, "Aarya_Auto_Episode.mp4")
+                    img_file = uploaded_images[idx % len(uploaded_images)]
+                    pil_img = Image.open(img_file).convert("RGB").resize((720, 1280))
+                    pil_img = draw_subtitle_on_image(pil_img, line, font)
+
+                    frame_path = os.path.join(temp_dir, f"frame_{idx}.png")
+                    pil_img.save(frame_path)
+
+                    v_clip = (ImageClip(frame_path)
+                              .set_duration(a_clip.duration)
+                              .set_audio(a_clip)
+                              .resize(lambda t: 1 + 0.04 * (t / a_clip.duration)))
+                    clips.append(v_clip)
+
+                final_video = concatenate_videoclips(clips, method="compose")
+                output_path = os.path.join(temp_dir, "Aarya_Ready_Reel.mp4")
                 final_video.write_videofile(output_path, fps=24, codec="libx264", audio_codec="aac", verbose=False, logger=None)
 
-                st.success("🎉 உங்கள் முழு எபிசோட் ரீல்ஸ் தயாராகிவிட்டது!")
+                st.success("🎉 CapCut இல்லாமலேயே உங்கள் இன்ஸ்டாகிராம் ரீல்ஸ் தயாராகிவிட்டது!")
                 with open(output_path, "rb") as f:
                     video_bytes = f.read()
                     st.video(video_bytes)
-                    st.download_button("⬇️ Download Episode Reel (MP4)", data=video_bytes, file_name="Aarya_Episode_1_Auto.mp4", mime="video/mp4")
+                    st.download_button("⬇️ Download Ready Reel (MP4)", data=video_bytes, file_name="Aarya_Episode_Reel.mp4", mime="video/mp4")
             except Exception as e:
                 st.error(f"பிழை ஏற்பட்டது: {e}")
